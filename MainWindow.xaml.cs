@@ -21,15 +21,16 @@ namespace LiveDash
 
         private static readonly HttpClient _http = new HttpClient();
         private readonly DispatcherTimer _refreshTimer = new DispatcherTimer();
+        private readonly DispatcherTimer _closeTimer = new DispatcherTimer();
         private readonly NotifyIcon _trayIcon = new NotifyIcon();
         private readonly string _configPath;
+        private readonly DateTime _createdAt = DateTime.UtcNow;
         private string _selectedAgent = "";
         private bool _isExiting = false;
 
         public MainWindow()
         {
             InitializeComponent();
-            Visibility = Visibility.Collapsed;
 
             string appDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -41,9 +42,20 @@ namespace LiveDash
             _trayIcon.Text = "LiveDash - Loading...";
             _trayIcon.Visible = true;
             _trayIcon.MouseClick += TrayIcon_MouseClick;
+            _trayIcon.MouseMove += TrayIcon_MouseMove;
 
             _refreshTimer.Interval = TimeSpan.FromSeconds(30);
             _refreshTimer.Tick += async (s, e) => await RefreshStatsAsync();
+
+            _closeTimer.Interval = TimeSpan.FromMilliseconds(400);
+            _closeTimer.Tick += (s, e) =>
+            {
+                _closeTimer.Stop();
+                if (!IsMouseOver && !AgentComboBox.IsDropDownOpen && !_isExiting)
+                {
+                    Hide();
+                }
+            };
 
             _ = LoadAgentListAsync();
             _refreshTimer.Start();
@@ -58,9 +70,17 @@ namespace LiveDash
             }
             else
             {
+                _closeTimer.Stop();
+                _refreshTimer.Stop();
                 _trayIcon.Visible = false;
                 _trayIcon.Dispose();
             }
+        }
+
+        private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            _closeTimer.Stop();
+            _closeTimer.Start();
         }
 
         private void TrayIcon_MouseClick(object? sender, System.Windows.Forms.MouseEventArgs e)
@@ -75,6 +95,20 @@ namespace LiveDash
                 {
                     ShowStatsWindow();
                 }
+            }
+        }
+
+        private void TrayIcon_MouseMove(object? sender, System.Windows.Forms.MouseEventArgs e)
+        {
+            if ((DateTime.UtcNow - _createdAt).TotalSeconds < 2)
+            {
+                return;
+            }
+
+            _closeTimer.Stop();
+            if (!IsVisible)
+            {
+                ShowStatsWindow();
             }
         }
 
@@ -112,7 +146,7 @@ namespace LiveDash
                         }
                     }
 
-                    LastUpdatedText.Text = "Click tray icon to choose agent";
+                    LastUpdatedText.Text = "Hover or click tray icon";
                     _trayIcon.Text = "LiveDash - Select agent";
                 }
                 else
@@ -197,6 +231,8 @@ namespace LiveDash
         private void QuitApp_Click(object sender, RoutedEventArgs e)
         {
             _isExiting = true;
+            _closeTimer.Stop();
+            _refreshTimer.Stop();
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             System.Windows.Application.Current.Shutdown();
