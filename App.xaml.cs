@@ -14,11 +14,13 @@ namespace LiveDash
             {
                 var window = new MainWindow();
                 MainWindow = window;
+                window.Show();
+                window.Activate();
             }
             catch (Exception ex)
             {
                 System.Windows.MessageBox.Show(
-                    $"Failed to initialize MainWindow:\n{ex.Message}\n\n{ex.StackTrace}",
+                    $"Failed to initialize MainWindow:\n{ex.Message}",
                     "LiveDash Startup Error");
                 Shutdown();
             }
