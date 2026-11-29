@@ -8,8 +8,6 @@ namespace LiveDash
         {
             base.OnStartup(e);
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var mainWindow = new MainWindow();
-            MainWindow = mainWindow;
         }
     }
 }
