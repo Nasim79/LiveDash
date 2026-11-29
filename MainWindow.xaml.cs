@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -10,7 +9,7 @@ using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Forms;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace LiveDash
@@ -25,121 +24,73 @@ namespace LiveDash
         };
 
         private readonly DispatcherTimer _refreshTimer = new DispatcherTimer();
-        private readonly DispatcherTimer _closeTimer = new DispatcherTimer();
-        private readonly NotifyIcon _trayIcon = new NotifyIcon();
+        private readonly DispatcherTimer _collapseTimer = new DispatcherTimer();
         private readonly string _configPath;
-        private readonly DateTime _createdAt = DateTime.UtcNow;
         private string _selectedAgent = "";
-        private bool _isExiting = false;
+        private bool _pinnedOpen = false;
 
         public MainWindow()
         {
-            try
+            InitializeComponent();
+
+            string appDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "LiveDash");
+            Directory.CreateDirectory(appDir);
+            _configPath = Path.Combine(appDir, "selected_agent.txt");
+
+            PositionBottomRight();
+            SizeChanged += (s, e) => PositionBottomRight();
+
+            _refreshTimer.Interval = TimeSpan.FromSeconds(30);
+            _refreshTimer.Tick += async (s, e) => await RefreshStatsAsync();
+
+            _collapseTimer.Interval = TimeSpan.FromMilliseconds(350);
+            _collapseTimer.Tick += (s, e) =>
             {
-                InitializeComponent();
-
-                string appDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "LiveDash");
-                Directory.CreateDirectory(appDir);
-                _configPath = Path.Combine(appDir, "selected_agent.txt");
-
-                var trayMenu = new ContextMenuStrip();
-                trayMenu.Items.Add("Show / Hide Stats", null, (s, e) => ToggleStatsWindow());
-                trayMenu.Items.Add("Quit", null, (s, e) => QuitApp());
-
-                _trayIcon.Icon = SystemIcons.Information;
-                _trayIcon.Text = "LiveDash - Starting...";
-                _trayIcon.ContextMenuStrip = trayMenu;
-                _trayIcon.Visible = true;
-                _trayIcon.MouseClick += TrayIcon_MouseClick;
-                _trayIcon.MouseMove += TrayIcon_MouseMove;
-
-                _refreshTimer.Interval = TimeSpan.FromSeconds(30);
-                _refreshTimer.Tick += async (s, e) => await RefreshStatsAsync();
-
-                _closeTimer.Interval = TimeSpan.FromMilliseconds(400);
-                _closeTimer.Tick += (s, e) =>
+                _collapseTimer.Stop();
+                if (!_pinnedOpen && !IsMouseOver && !AgentComboBox.IsDropDownOpen)
                 {
-                    _closeTimer.Stop();
-                    if (!IsMouseOver && !AgentComboBox.IsDropDownOpen && !_isExiting)
-                    {
-                        Hide();
-                    }
-                };
+                    SetExpanded(false);
+                }
+            };
 
-                _ = LoadAgentListAsync();
-                _refreshTimer.Start();
-            }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show($"Startup error: {ex.Message}", "LiveDash");
-            }
+            _ = LoadAgentListAsync();
+            _refreshTimer.Start();
         }
 
-        private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        private void PositionBottomRight()
         {
-            if (!_isExiting)
-            {
-                e.Cancel = true;
-                Hide();
-            }
-            else
-            {
-                _closeTimer.Stop();
-                _refreshTimer.Stop();
-                _trayIcon.Visible = false;
-                _trayIcon.Dispose();
-            }
+            var workArea = SystemParameters.WorkArea;
+            Left = Math.Max(workArea.Left + 8, workArea.Right - ActualWidth - 12);
+            Top = Math.Max(workArea.Top + 8, workArea.Bottom - ActualHeight - 8);
+        }
+
+        private void SetExpanded(bool expand)
+        {
+            FullStatsPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            Dispatcher.BeginInvoke(new Action(PositionBottomRight), DispatcherPriority.Loaded);
+        }
+
+        private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            _collapseTimer.Stop();
+            SetExpanded(true);
         }
 
         private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
         {
-            _closeTimer.Stop();
-            _closeTimer.Start();
-        }
-
-        private void TrayIcon_MouseClick(object? sender, System.Windows.Forms.MouseEventArgs e)
-        {
-            if (e.Button == MouseButtons.Left)
+            if (!_pinnedOpen && !AgentComboBox.IsDropDownOpen)
             {
-                ToggleStatsWindow();
+                _collapseTimer.Stop();
+                _collapseTimer.Start();
             }
         }
 
-        private void TrayIcon_MouseMove(object? sender, System.Windows.Forms.MouseEventArgs e)
+        private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if ((DateTime.UtcNow - _createdAt).TotalSeconds < 2)
-            {
-                return;
-            }
-
-            _closeTimer.Stop();
-            if (!IsVisible)
-            {
-                ShowStatsWindow();
-            }
-        }
-
-        private void ToggleStatsWindow()
-        {
-            if (IsVisible)
-            {
-                Hide();
-            }
-            else
-            {
-                ShowStatsWindow();
-            }
-        }
-
-        private void ShowStatsWindow()
-        {
-            var workArea = SystemParameters.WorkArea;
-            Left = Math.Max(workArea.Left + 10, workArea.Right - Width - 16);
-            Top = Math.Max(workArea.Top + 10, workArea.Bottom - 430);
-            Show();
-            Activate();
+            _pinnedOpen = !_pinnedOpen;
+            SetExpanded(_pinnedOpen || IsMouseOver);
         }
 
         private async Task LoadAgentListAsync()
@@ -147,7 +98,6 @@ namespace LiveDash
             try
             {
                 LastUpdatedText.Text = "Loading agents...";
-                _trayIcon.Text = "LiveDash - Loading agents...";
 
                 var payload = JsonSerializer.Serialize(new { action = "getAgentList" });
                 var response = await PostToAppsScriptAsync(payload);
@@ -167,19 +117,16 @@ namespace LiveDash
                         }
                     }
 
-                    LastUpdatedText.Text = "Hover or click tray icon";
-                    _trayIcon.Text = "LiveDash - Select agent";
+                    LastUpdatedText.Text = "Hover or click to choose agent";
                 }
                 else
                 {
                     LastUpdatedText.Text = "Failed to load agent list";
-                    _trayIcon.Text = "LiveDash - List error";
                 }
             }
             catch
             {
                 LastUpdatedText.Text = "Connection error";
-                _trayIcon.Text = "LiveDash - Connection error";
             }
         }
 
@@ -210,12 +157,9 @@ namespace LiveDash
 
                 if (stats != null && stats.Success && stats.Summary != null)
                 {
-                    string shortSummary =
-                        $"LiveDash | Rank: {stats.Rank} | Orders: {stats.Summary.TotalOrders} | Conv: {stats.Summary.Conversion}";
-
-                    _trayIcon.Text = shortSummary.Length > 125
-                        ? shortSummary.Substring(0, 125)
-                        : shortSummary;
+                    BarOrders.Text = stats.Summary.TotalOrders;
+                    BarRank.Text = $"Rank: {stats.Rank}";
+                    BarValue.Text = stats.Summary.OrderValue;
 
                     PopupAgentName.Text = stats.Agent;
                     PopupRank.Text = $"Rank: {stats.Rank}";
@@ -251,16 +195,8 @@ namespace LiveDash
 
         private void QuitApp_Click(object sender, RoutedEventArgs e)
         {
-            QuitApp();
-        }
-
-        private void QuitApp()
-        {
-            _isExiting = true;
-            _closeTimer.Stop();
+            _collapseTimer.Stop();
             _refreshTimer.Stop();
-            _trayIcon.Visible = false;
-            _trayIcon.Dispose();
             System.Windows.Application.Current.Shutdown();
         }
     }
