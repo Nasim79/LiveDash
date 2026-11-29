@@ -19,7 +19,11 @@ namespace LiveDash
     {
         private const string WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxKUgdzIEiguWBc9v5CIfO6O3eHNWwtw2tihATJi4NGa-7GZ92Z3jEmwT3d_FXMbRbt/exec";
 
-        private static readonly HttpClient _http = new HttpClient();
+        private static readonly HttpClient _http = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(10)
+        };
+
         private readonly DispatcherTimer _refreshTimer = new DispatcherTimer();
         private readonly DispatcherTimer _closeTimer = new DispatcherTimer();
         private readonly NotifyIcon _trayIcon = new NotifyIcon();
@@ -38,8 +42,13 @@ namespace LiveDash
             Directory.CreateDirectory(appDir);
             _configPath = Path.Combine(appDir, "selected_agent.txt");
 
+            var trayMenu = new ContextMenuStrip();
+            trayMenu.Items.Add("Show / Hide Stats", null, (s, e) => ToggleStatsWindow());
+            trayMenu.Items.Add("Quit", null, (s, e) => QuitApp());
+
             _trayIcon.Icon = SystemIcons.Application;
-            _trayIcon.Text = "LiveDash - Loading...";
+            _trayIcon.Text = "LiveDash - Starting...";
+            _trayIcon.ContextMenuStrip = trayMenu;
             _trayIcon.Visible = true;
             _trayIcon.MouseClick += TrayIcon_MouseClick;
             _trayIcon.MouseMove += TrayIcon_MouseMove;
@@ -87,14 +96,7 @@ namespace LiveDash
         {
             if (e.Button == MouseButtons.Left)
             {
-                if (IsVisible)
-                {
-                    Hide();
-                }
-                else
-                {
-                    ShowStatsWindow();
-                }
+                ToggleStatsWindow();
             }
         }
 
@@ -107,6 +109,18 @@ namespace LiveDash
 
             _closeTimer.Stop();
             if (!IsVisible)
+            {
+                ShowStatsWindow();
+            }
+        }
+
+        private void ToggleStatsWindow()
+        {
+            if (IsVisible)
+            {
+                Hide();
+            }
+            else
             {
                 ShowStatsWindow();
             }
@@ -229,6 +243,11 @@ namespace LiveDash
         }
 
         private void QuitApp_Click(object sender, RoutedEventArgs e)
+        {
+            QuitApp();
+        }
+
+        private void QuitApp()
         {
             _isExiting = true;
             _closeTimer.Stop();
