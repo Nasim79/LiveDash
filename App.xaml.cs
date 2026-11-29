@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 
 namespace LiveDash
@@ -8,6 +9,19 @@ namespace LiveDash
         {
             base.OnStartup(e);
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            try
+            {
+                var window = new MainWindow();
+                MainWindow = window;
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show(
+                    $"Failed to initialize MainWindow:\n{ex.Message}\n\n{ex.StackTrace}",
+                    "LiveDash Startup Error");
+                Shutdown();
+            }
         }
     }
 }
