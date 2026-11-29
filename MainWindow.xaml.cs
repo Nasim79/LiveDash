@@ -34,40 +34,47 @@ namespace LiveDash
 
         public MainWindow()
         {
-            InitializeComponent();
-
-            string appDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LiveDash");
-            Directory.CreateDirectory(appDir);
-            _configPath = Path.Combine(appDir, "selected_agent.txt");
-
-            var trayMenu = new ContextMenuStrip();
-            trayMenu.Items.Add("Show / Hide Stats", null, (s, e) => ToggleStatsWindow());
-            trayMenu.Items.Add("Quit", null, (s, e) => QuitApp());
-
-            _trayIcon.Icon = SystemIcons.Application;
-            _trayIcon.Text = "LiveDash - Starting...";
-            _trayIcon.ContextMenuStrip = trayMenu;
-            _trayIcon.Visible = true;
-            _trayIcon.MouseClick += TrayIcon_MouseClick;
-            _trayIcon.MouseMove += TrayIcon_MouseMove;
-
-            _refreshTimer.Interval = TimeSpan.FromSeconds(30);
-            _refreshTimer.Tick += async (s, e) => await RefreshStatsAsync();
-
-            _closeTimer.Interval = TimeSpan.FromMilliseconds(400);
-            _closeTimer.Tick += (s, e) =>
+            try
             {
-                _closeTimer.Stop();
-                if (!IsMouseOver && !AgentComboBox.IsDropDownOpen && !_isExiting)
-                {
-                    Hide();
-                }
-            };
+                InitializeComponent();
 
-            _ = LoadAgentListAsync();
-            _refreshTimer.Start();
+                string appDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "LiveDash");
+                Directory.CreateDirectory(appDir);
+                _configPath = Path.Combine(appDir, "selected_agent.txt");
+
+                var trayMenu = new ContextMenuStrip();
+                trayMenu.Items.Add("Show / Hide Stats", null, (s, e) => ToggleStatsWindow());
+                trayMenu.Items.Add("Quit", null, (s, e) => QuitApp());
+
+                _trayIcon.Icon = SystemIcons.Information;
+                _trayIcon.Text = "LiveDash - Starting...";
+                _trayIcon.ContextMenuStrip = trayMenu;
+                _trayIcon.Visible = true;
+                _trayIcon.MouseClick += TrayIcon_MouseClick;
+                _trayIcon.MouseMove += TrayIcon_MouseMove;
+
+                _refreshTimer.Interval = TimeSpan.FromSeconds(30);
+                _refreshTimer.Tick += async (s, e) => await RefreshStatsAsync();
+
+                _closeTimer.Interval = TimeSpan.FromMilliseconds(400);
+                _closeTimer.Tick += (s, e) =>
+                {
+                    _closeTimer.Stop();
+                    if (!IsMouseOver && !AgentComboBox.IsDropDownOpen && !_isExiting)
+                    {
+                        Hide();
+                    }
+                };
+
+                _ = LoadAgentListAsync();
+                _refreshTimer.Start();
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Startup error: {ex.Message}", "LiveDash");
+            }
         }
 
         private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
