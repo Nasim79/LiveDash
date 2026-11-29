@@ -24,17 +24,20 @@ jobs:
           $g = [System.Drawing.Graphics]::FromImage($bmp)
           $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
           $g.Clear([System.Drawing.Color]::FromArgb(24, 24, 37))
-          $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(137, 180, 250)), 4
-          $g.DrawRoundedRectangle = $null
-          $g.FillEllipse((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(166, 227, 161))), 12, 12, 40, 40)
-          $font = New-Object System.Drawing.Font("Segoe UI", 20, [System.Drawing.FontStyle]::Bold)
-          $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(24, 24, 37))
-          $g.DrawString("LD", $font, $brush, 13, 15)
+          $circleBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(166, 227, 161))
+          $g.FillEllipse($circleBrush, 10, 10, 44, 44)
+          $font = New-Object System.Drawing.Font("Segoe UI", 18, [System.Drawing.FontStyle]::Bold)
+          $textBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(24, 24, 37))
+          $g.DrawString("LD", $font, $textBrush, 14, 16)
           $hIcon = $bmp.GetHicon()
           $icon = [System.Drawing.Icon]::FromHandle($hIcon)
           $fs = [System.IO.File]::OpenWrite("LiveDash.ico")
           $icon.Save($fs)
           $fs.Close()
+          $icon.Dispose()
+          $textBrush.Dispose()
+          $font.Dispose()
+          $circleBrush.Dispose()
           $g.Dispose()
           $bmp.Dispose()
 
