@@ -17,6 +17,8 @@ namespace LiveDash
     public partial class MainWindow : Window
     {
         private const string WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxKUgdzIEiguWBc9v5CIfO6O3eHNWwtw2tihATJi4NGa-7GZ92Z3jEmwT3d_FXMbRbt/exec";
+        private const double COMPACT_HEIGHT = 72;
+        private const double EXPANDED_HEIGHT = 430;
 
         private static readonly HttpClient _http = new HttpClient
         {
@@ -39,8 +41,7 @@ namespace LiveDash
             Directory.CreateDirectory(appDir);
             _configPath = Path.Combine(appDir, "selected_agent.txt");
 
-            PositionBottomRight();
-            SizeChanged += (s, e) => PositionBottomRight();
+            SetExpanded(false);
 
             _refreshTimer.Interval = TimeSpan.FromSeconds(30);
             _refreshTimer.Tick += async (s, e) => await RefreshStatsAsync();
@@ -62,14 +63,17 @@ namespace LiveDash
         private void PositionBottomRight()
         {
             var workArea = SystemParameters.WorkArea;
-            Left = Math.Max(workArea.Left + 8, workArea.Right - ActualWidth - 12);
-            Top = Math.Max(workArea.Top + 8, workArea.Bottom - ActualHeight - 8);
+            double w = Width > 0 ? Width : 320;
+            double h = Height > 0 ? Height : COMPACT_HEIGHT;
+            Left = Math.Max(workArea.Left + 8, workArea.Right - w - 12);
+            Top = Math.Max(workArea.Top + 8, workArea.Bottom - h - 8);
         }
 
         private void SetExpanded(bool expand)
         {
+            Height = expand ? EXPANDED_HEIGHT : COMPACT_HEIGHT;
             FullStatsPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
-            Dispatcher.BeginInvoke(new Action(PositionBottomRight), DispatcherPriority.Loaded);
+            PositionBottomRight();
         }
 
         private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
