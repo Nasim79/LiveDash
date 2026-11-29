@@ -3,23 +3,33 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="LiveDash"
         Width="320"
-        Height="72"
+        MinWidth="260"
+        MaxWidth="520"
+        Height="74"
+        MinHeight="74"
         WindowStyle="None"
         Background="#181825"
-        ResizeMode="NoResize"
+        ResizeMode="CanResizeWithGrip"
         Topmost="True"
         ShowInTaskbar="True"
         MouseEnter="Window_MouseEnter"
-        MouseLeave="Window_MouseLeave"
-        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+        MouseLeave="Window_MouseLeave">
 
     <Border Background="#181825"
             BorderBrush="#45475A"
             BorderThickness="1"
             Padding="10">
-        <StackPanel>
-            <!-- Compact Taskbar Strip: Orders, Rank & Value -->
-            <Grid x:Name="CompactBar" Cursor="Hand">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Compact Taskbar Strip: Orders, Rank & Value (Drag to Move, Click to Pin/Toggle) -->
+            <Grid x:Name="CompactBar"
+                  Grid.Row="0"
+                  Cursor="Hand"
+                  MouseLeftButtonDown="CompactBar_MouseLeftButtonDown">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -46,85 +56,103 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Full Stats Panel: Shown on Hover or Click -->
-            <StackPanel x:Name="FullStatsPanel" Visibility="Collapsed" Margin="0,10,0,0">
-                <Separator Background="#313244" Margin="0,0,0,8"/>
+            <!-- Full Stats Panel: Shown on Hover or Pin Click -->
+            <ScrollViewer x:Name="FullStatsPanel"
+                          Grid.Row="1"
+                          Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Auto"
+                          Margin="0,10,0,0">
+                <StackPanel>
+                    <Separator Background="#313244" Margin="0,0,0,8"/>
 
-                <TextBlock Text="Select Agent" Foreground="#A6ADC8" FontSize="11" Margin="0,0,0,4"/>
-                <ComboBox x:Name="AgentComboBox"
-                          Height="26"
-                          FontSize="12"
-                          Margin="0,0,0,10"
-                          SelectionChanged="AgentComboBox_SelectionChanged"/>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock Text="Select Agent" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center"/>
+                        <Button Content="Refresh"
+                                Click="RefreshButton_Click"
+                                HorizontalAlignment="Right"
+                                Background="#24273A"
+                                Foreground="#89B4FA"
+                                BorderThickness="0"
+                                Padding="8,2"
+                                FontSize="10"
+                                Cursor="Hand"/>
+                    </DockPanel>
 
-                <DockPanel Margin="0,0,0,8">
-                    <TextBlock x:Name="PopupAgentName"
-                               Text="No Agent Selected"
-                               Foreground="#89B4FA"
-                               FontSize="14"
-                               FontWeight="Bold"/>
-                    <TextBlock x:Name="PopupRank"
-                               Text="Rank: -"
-                               Foreground="#A6E3A1"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               HorizontalAlignment="Right"/>
-                </DockPanel>
+                    <ComboBox x:Name="AgentComboBox"
+                              Height="26"
+                              FontSize="12"
+                              Margin="0,0,0,10"
+                              SelectionChanged="AgentComboBox_SelectionChanged"/>
 
-                <Separator Background="#313244" Margin="0,0,0,8"/>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock x:Name="PopupAgentName"
+                                   Text="No Agent Selected"
+                                   Foreground="#89B4FA"
+                                   FontSize="14"
+                                   FontWeight="Bold"/>
+                        <TextBlock x:Name="PopupRank"
+                                   Text="Rank: -"
+                                   Foreground="#A6E3A1"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Right"/>
+                    </DockPanel>
 
-                <UniformGrid Columns="2" Margin="0,0,0,10">
-                    <StackPanel Margin="0,2">
-                        <TextBlock Text="Total Orders" Foreground="#A6ADC8" FontSize="11"/>
-                        <TextBlock x:Name="StatOrders" Text="-" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
-                    </StackPanel>
-                    <StackPanel Margin="0,2">
-                        <TextBlock Text="Order Value" Foreground="#A6ADC8" FontSize="11"/>
-                        <TextBlock x:Name="StatValue" Text="-" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
-                    </StackPanel>
-                    <StackPanel Margin="0,4">
-                        <TextBlock Text="Queries" Foreground="#A6ADC8" FontSize="11"/>
-                        <TextBlock x:Name="StatQuery" Text="-" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
-                    </StackPanel>
-                    <StackPanel Margin="0,4">
-                        <TextBlock Text="Conversion" Foreground="#A6ADC8" FontSize="11"/>
-                        <TextBlock x:Name="StatConversion" Text="-" Foreground="#F9E2AF" FontSize="13" FontWeight="Bold"/>
-                    </StackPanel>
-                    <StackPanel Margin="0,4">
-                        <TextBlock Text="Projected Orders" Foreground="#A6ADC8" FontSize="11"/>
-                        <TextBlock x:Name="StatProjected" Text="-" Foreground="#94E2D5" FontSize="13" FontWeight="Bold"/>
-                    </StackPanel>
-                </UniformGrid>
+                    <Separator Background="#313244" Margin="0,0,0,8"/>
 
-                <TextBlock Text="Hourly Breakdown" Foreground="#A6ADC8" FontSize="11" Margin="0,0,0,4"/>
-                <Border Background="#11111B" Padding="6" Height="110">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl x:Name="HourlyList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel Margin="0,1">
-                                        <TextBlock Text="{Binding Hour}" Foreground="#BAC2DE" FontSize="11"/>
-                                        <TextBlock Text="{Binding Orders}" Foreground="#CDD6F4" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right"/>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Border>
+                    <UniformGrid Columns="2" Margin="0,0,0,10">
+                        <StackPanel Margin="0,2">
+                            <TextBlock Text="Total Orders" Foreground="#A6ADC8" FontSize="11"/>
+                            <TextBlock x:Name="StatOrders" Text="-" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,2">
+                            <TextBlock Text="Order Value" Foreground="#A6ADC8" FontSize="11"/>
+                            <TextBlock x:Name="StatValue" Text="-" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,4">
+                            <TextBlock Text="Queries" Foreground="#A6ADC8" FontSize="11"/>
+                            <TextBlock x:Name="StatQuery" Text="-" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,4">
+                            <TextBlock Text="Conversion" Foreground="#A6ADC8" FontSize="11"/>
+                            <TextBlock x:Name="StatConversion" Text="-" Foreground="#F9E2AF" FontSize="13" FontWeight="Bold"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,4">
+                            <TextBlock Text="Projected Orders" Foreground="#A6ADC8" FontSize="11"/>
+                            <TextBlock x:Name="StatProjected" Text="-" Foreground="#94E2D5" FontSize="13" FontWeight="Bold"/>
+                        </StackPanel>
+                    </UniformGrid>
 
-                <DockPanel Margin="0,10,0,0">
-                    <TextBlock x:Name="LastUpdatedText" Text="Status: Starting..." Foreground="#A6ADC8" FontSize="10" VerticalAlignment="Center"/>
-                    <Button Content="Quit App"
-                            Click="QuitApp_Click"
-                            HorizontalAlignment="Right"
-                            Background="#313244"
-                            Foreground="#F38BA8"
-                            BorderThickness="0"
-                            Padding="10,3"
-                            FontSize="11"
-                            Cursor="Hand"/>
-                </DockPanel>
-            </StackPanel>
-        </StackPanel>
+                    <TextBlock Text="Hourly Breakdown" Foreground="#A6ADC8" FontSize="11" Margin="0,0,0,4"/>
+                    <Border Background="#11111B" Padding="6" Height="110">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="HourlyList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,1">
+                                            <TextBlock Text="{Binding Hour}" Foreground="#BAC2DE" FontSize="11"/>
+                                            <TextBlock Text="{Binding Orders}" Foreground="#CDD6F4" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+
+                    <DockPanel Margin="0,10,0,0">
+                        <TextBlock x:Name="LastUpdatedText" Text="Status: Starting..." Foreground="#A6ADC8" FontSize="10" VerticalAlignment="Center"/>
+                        <Button Content="Quit App"
+                                Click="QuitApp_Click"
+                                HorizontalAlignment="Right"
+                                Background="#313244"
+                                Foreground="#F38BA8"
+                                BorderThickness="0"
+                                Padding="10,3"
+                                FontSize="11"
+                                Cursor="Hand"/>
+                    </DockPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
     </Border>
 </Window>
