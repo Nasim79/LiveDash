@@ -11,14 +11,17 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace LiveDash
 {
     public partial class MainWindow : Window
     {
         private const string WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxKUgdzIEiguWBc9v5CIfO6O3eHNWwtw2tihATJi4NGa-7GZ92Z3jEmwT3d_FXMbRbt/exec";
-        private const double COMPACT_HEIGHT = 72;
-        private const double EXPANDED_HEIGHT = 430;
+        private const string RUN_KEY_PATH = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string APP_RUN_NAME = "LiveDash";
+        private const double COMPACT_HEIGHT = 74;
+        private const double EXPANDED_HEIGHT = 440;
 
         private static readonly HttpClient _http = new HttpClient
         {
@@ -30,6 +33,9 @@ namespace LiveDash
         private readonly string _configPath;
         private string _selectedAgent = "";
         private bool _pinnedOpen = false;
+        private bool _hasMovedPosition = false;
+        private System.Windows.Point _pressPoint;
+        private bool _isDraggingCandidate = false;
 
         public MainWindow()
         {
@@ -41,10 +47,11 @@ namespace LiveDash
             Directory.CreateDirectory(appDir);
             _configPath = Path.Combine(appDir, "selected_agent.txt");
 
+            EnsureAutostartEnabled();
             SetExpanded(false);
 
-            _refreshTimer.Interval = TimeSpan.FromSeconds(30);
-            _refreshTimer.Tick += async (s, e) => await RefreshStatsAsync();
+            _refreshTimer.Interval = TimeSpan.FromSeconds(10);
+            _refreshTimer.Tick += async (s, e) => await TickSyncAsync();
 
             _collapseTimer.Interval = TimeSpan.FromMilliseconds(350);
             _collapseTimer.Tick += (s, e) =>
@@ -56,14 +63,39 @@ namespace LiveDash
                 }
             };
 
-            _ = LoadAgentListAsync();
+            _ = TickSyncAsync();
             _refreshTimer.Start();
         }
 
-        private void PositionBottomRight()
+        private void EnsureAutostartEnabled()
         {
+            try
+            {
+                string? exePath = Environment.ProcessPath;
+                if (string.IsNullOrWhiteSpace(exePath)) return;
+
+                using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RUN_KEY_PATH, writable: true);
+                if (key != null)
+                {
+                    string expected = $"\"{exePath}\"";
+                    string? current = key.GetValue(APP_RUN_NAME) as string;
+                    if (!string.Equals(current, expected, StringComparison.OrdinalIgnoreCase))
+                    {
+                        key.SetValue(APP_RUN_NAME, expected);
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore registry restrictions if blocked by policy
+            }
+        }
+
+        private void PositionBottomRightIfNotMoved()
+        {
+            if (_hasMovedPosition) return;
             var workArea = SystemParameters.WorkArea;
-            double w = Width > 0 ? Width : 320;
+            double w = ActualWidth > 0 ? ActualWidth : Width;
             double h = Height > 0 ? Height : COMPACT_HEIGHT;
             Left = Math.Max(workArea.Left + 8, workArea.Right - w - 12);
             Top = Math.Max(workArea.Top + 8, workArea.Bottom - h - 8);
@@ -73,7 +105,7 @@ namespace LiveDash
         {
             Height = expand ? EXPANDED_HEIGHT : COMPACT_HEIGHT;
             FullStatsPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
-            PositionBottomRight();
+            PositionBottomRightIfNotMoved();
         }
 
         private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -91,46 +123,107 @@ namespace LiveDash
             }
         }
 
-        private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private void CompactBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            _pinnedOpen = !_pinnedOpen;
-            SetExpanded(_pinnedOpen || IsMouseOver);
+            _pressPoint = e.GetPosition(this);
+            _isDraggingCandidate = true;
+        }
+
+        protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (_isDraggingCandidate && e.LeftButton == MouseButtonState.Pressed)
+            {
+                System.Windows.Point current = e.GetPosition(this);
+                if (Math.Abs(current.X - _pressPoint.X) > 4 || Math.Abs(current.Y - _pressPoint.Y) > 4)
+                {
+                    _isDraggingCandidate = false;
+                    _hasMovedPosition = true;
+                    try
+                    {
+                        DragMove();
+                    }
+                    catch
+                    {
+                        // Ignore drag race on mouse release
+                    }
+                }
+            }
+        }
+
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonUp(e);
+            if (_isDraggingCandidate)
+            {
+                _isDraggingCandidate = false;
+                _pinnedOpen = !_pinnedOpen;
+                SetExpanded(_pinnedOpen || IsMouseOver);
+            }
+        }
+
+        private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+        {
+            LastUpdatedText.Text = "Refreshing...";
+            await TickSyncAsync();
+        }
+
+        private async Task TickSyncAsync()
+        {
+            await LoadAgentListAsync();
+            if (!string.IsNullOrWhiteSpace(_selectedAgent))
+            {
+                await RefreshStatsAsync();
+            }
         }
 
         private async Task LoadAgentListAsync()
         {
             try
             {
-                LastUpdatedText.Text = "Loading agents...";
-
                 var payload = JsonSerializer.Serialize(new { action = "getAgentList" });
                 var response = await PostToAppsScriptAsync(payload);
                 var data = JsonSerializer.Deserialize<AgentListResponse>(response);
 
                 if (data != null && data.Success && data.Agents != null)
                 {
-                    AgentComboBox.ItemsSource = data.Agents;
+                    string previousSelection = !string.IsNullOrWhiteSpace(_selectedAgent)
+                        ? _selectedAgent
+                        : (File.Exists(_configPath) ? File.ReadAllText(_configPath).Trim() : "");
 
-                    if (File.Exists(_configPath))
+                    List<string> currentItems = AgentComboBox.ItemsSource is IEnumerable<string> existing
+                        ? existing.ToList()
+                        : new List<string>();
+
+                    if (!currentItems.SequenceEqual(data.Agents))
                     {
-                        string saved = File.ReadAllText(_configPath).Trim();
-                        if (data.Agents.Contains(saved))
-                        {
-                            AgentComboBox.SelectedItem = saved;
-                            return;
-                        }
+                        AgentComboBox.ItemsSource = data.Agents;
                     }
 
-                    LastUpdatedText.Text = "Hover or click to choose agent";
+                    if (!string.IsNullOrWhiteSpace(previousSelection) && data.Agents.Contains(previousSelection))
+                    {
+                        if (!Equals(AgentComboBox.SelectedItem, previousSelection))
+                        {
+                            AgentComboBox.SelectedItem = previousSelection;
+                        }
+                        _selectedAgent = previousSelection;
+                    }
+                    else if (string.IsNullOrWhiteSpace(_selectedAgent))
+                    {
+                        LastUpdatedText.Text = "Hover or click to choose agent";
+                    }
                 }
-                else
+                else if (string.IsNullOrWhiteSpace(_selectedAgent))
                 {
                     LastUpdatedText.Text = "Failed to load agent list";
                 }
             }
             catch
             {
-                LastUpdatedText.Text = "Connection error";
+                if (string.IsNullOrWhiteSpace(_selectedAgent))
+                {
+                    LastUpdatedText.Text = "Connection error";
+                }
             }
         }
 
