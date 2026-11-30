@@ -1,12 +1,13 @@
 <Window x:Class="LiveDash.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="LiveDash"
-        Width="320"
+        Width="315"
         MinWidth="260"
         MaxWidth="520"
-        Height="74"
-        MinHeight="74"
+        Height="72"
+        MinHeight="72"
         WindowStyle="None"
         Background="#181825"
         ResizeMode="CanResizeWithGrip"
@@ -15,144 +16,296 @@
         MouseEnter="Window_MouseEnter"
         MouseLeave="Window_MouseLeave">
 
-    <Border Background="#181825"
-            BorderBrush="#45475A"
-            BorderThickness="1"
-            Padding="10">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            CornerRadius="0"
+                            GlassFrameThickness="0"
+                            ResizeBorderThickness="4"/>
+    </shell:WindowChrome.WindowChrome>
 
-            <!-- Compact Taskbar Strip: Orders, Rank & Value (Drag to Move, Click to Pin/Toggle) -->
-            <Grid x:Name="CompactBar"
-                  Grid.Row="0"
-                  Cursor="Hand"
-                  MouseLeftButtonDown="CompactBar_MouseLeftButtonDown">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
+    <Window.Resources>
+        <Style x:Key="DarkButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#24273A"/>
+            <Setter Property="Foreground" Value="#CDD6F4"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
 
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="ORDERS" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="BarOrders" Text="-" Foreground="#FFFFFF" FontSize="14" FontWeight="Bold"/>
-                </StackPanel>
+    <!-- Outer Wrapper for Thin Rotating Top-3 Glow Border -->
+    <Grid x:Name="RootGrid" Background="#181825">
+        <Border x:Name="GlowRingBorder"
+                BorderThickness="1.5"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <Border.BorderBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientBrush.RelativeTransform>
+                        <RotateTransform x:Name="GlowRotateTransform" Angle="0" CenterX="0.5" CenterY="0.5"/>
+                    </GradientBrush.RelativeTransform>
+                    <GradientStop x:Name="GlowStop1" Color="#FFD700" Offset="0.0"/>
+                    <GradientStop x:Name="GlowStop2" Color="Transparent" Offset="0.35"/>
+                    <GradientStop x:Name="GlowStop3" Color="#FFF3B0" Offset="0.7"/>
+                    <GradientStop x:Name="GlowStop4" Color="Transparent" Offset="1.0"/>
+                </LinearGradientBrush>
+            </Border.BorderBrush>
+        </Border>
 
-                <Border Grid.Column="1"
-                        Background="#24273A"
-                        CornerRadius="4"
-                        Padding="8,2"
-                        Margin="6,0"
-                        VerticalAlignment="Center">
-                    <TextBlock x:Name="BarRank" Text="Rank: -" Foreground="#A6E3A1" FontSize="12" FontWeight="Bold"/>
-                </Border>
+        <!-- Main Card Container -->
+        <Border x:Name="MainCardBorder"
+                Margin="1.5"
+                Background="#181825"
+                BorderBrush="#313244"
+                BorderThickness="1"
+                Padding="10,8">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="CardShakeTransform" X="0" Y="0"/>
+            </Border.RenderTransform>
 
-                <StackPanel Grid.Column="2" HorizontalAlignment="Right">
-                    <TextBlock Text="VALUE" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" HorizontalAlignment="Right"/>
-                    <TextBlock x:Name="BarValue" Text="-" Foreground="#89B4FA" FontSize="14" FontWeight="Bold" HorizontalAlignment="Right"/>
-                </StackPanel>
-            </Grid>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
 
-            <!-- Full Stats Panel: Shown on Hover or Pin Click -->
-            <ScrollViewer x:Name="FullStatsPanel"
-                          Grid.Row="1"
-                          Visibility="Collapsed"
-                          VerticalScrollBarVisibility="Auto"
-                          Margin="0,10,0,0">
-                <StackPanel>
-                    <Separator Background="#313244" Margin="0,0,0,8"/>
+                <!-- Compact Strip: Orders, Rank & Value (Drag to Move, Click to Pin/Toggle) -->
+                <Grid x:Name="CompactBar"
+                      Grid.Row="0"
+                      Cursor="Hand"
+                      Background="Transparent"
+                      MouseLeftButtonDown="CompactBar_MouseLeftButtonDown">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-                    <DockPanel Margin="0,0,0,4">
-                        <TextBlock Text="Select Agent" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center"/>
-                        <Button Content="Refresh"
-                                Click="RefreshButton_Click"
-                                HorizontalAlignment="Right"
-                                Background="#24273A"
-                                Foreground="#89B4FA"
-                                BorderThickness="0"
-                                Padding="8,2"
-                                FontSize="10"
-                                Cursor="Hand"/>
-                    </DockPanel>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock x:Name="LblOrdersHeader" Text="ORDERS" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="BarOrders" Text="-" Foreground="#FFFFFF" FontSize="15" FontWeight="Bold"/>
+                    </StackPanel>
 
-                    <ComboBox x:Name="AgentComboBox"
-                              Height="26"
-                              FontSize="12"
-                              Margin="0,0,0,10"
-                              SelectionChanged="AgentComboBox_SelectionChanged"/>
-
-                    <DockPanel Margin="0,0,0,8">
-                        <TextBlock x:Name="PopupAgentName"
-                                   Text="No Agent Selected"
-                                   Foreground="#89B4FA"
-                                   FontSize="14"
-                                   FontWeight="Bold"/>
-                        <TextBlock x:Name="PopupRank"
-                                   Text="Rank: -"
-                                   Foreground="#A6E3A1"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   HorizontalAlignment="Right"/>
-                    </DockPanel>
-
-                    <Separator Background="#313244" Margin="0,0,0,8"/>
-
-                    <UniformGrid Columns="2" Margin="0,0,0,10">
-                        <StackPanel Margin="0,2">
-                            <TextBlock Text="Total Orders" Foreground="#A6ADC8" FontSize="11"/>
-                            <TextBlock x:Name="StatOrders" Text="-" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,2">
-                            <TextBlock Text="Order Value" Foreground="#A6ADC8" FontSize="11"/>
-                            <TextBlock x:Name="StatValue" Text="-" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,4">
-                            <TextBlock Text="Queries" Foreground="#A6ADC8" FontSize="11"/>
-                            <TextBlock x:Name="StatQuery" Text="-" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,4">
-                            <TextBlock Text="Conversion" Foreground="#A6ADC8" FontSize="11"/>
-                            <TextBlock x:Name="StatConversion" Text="-" Foreground="#F9E2AF" FontSize="13" FontWeight="Bold"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,4">
-                            <TextBlock Text="Projected Orders" Foreground="#A6ADC8" FontSize="11"/>
-                            <TextBlock x:Name="StatProjected" Text="-" Foreground="#94E2D5" FontSize="13" FontWeight="Bold"/>
-                        </StackPanel>
-                    </UniformGrid>
-
-                    <TextBlock Text="Hourly Breakdown" Foreground="#A6ADC8" FontSize="11" Margin="0,0,0,4"/>
-                    <Border Background="#11111B" Padding="6" Height="110">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <ItemsControl x:Name="HourlyList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel Margin="0,1">
-                                            <TextBlock Text="{Binding Hour}" Foreground="#BAC2DE" FontSize="11"/>
-                                            <TextBlock Text="{Binding Orders}" Foreground="#CDD6F4" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right"/>
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+                    <Border x:Name="RankBadgeBorder"
+                            Grid.Column="1"
+                            Background="#24273A"
+                            CornerRadius="5"
+                            Padding="10,3"
+                            Margin="6,0"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="BarRank" Text="Rank: -" Foreground="#A6E3A1" FontSize="12" FontWeight="Bold"/>
                     </Border>
 
-                    <DockPanel Margin="0,10,0,0">
-                        <TextBlock x:Name="LastUpdatedText" Text="Status: Starting..." Foreground="#A6ADC8" FontSize="10" VerticalAlignment="Center"/>
-                        <Button Content="Quit App"
-                                Click="QuitApp_Click"
-                                HorizontalAlignment="Right"
-                                Background="#313244"
-                                Foreground="#F38BA8"
-                                BorderThickness="0"
-                                Padding="10,3"
-                                FontSize="11"
-                                Cursor="Hand"/>
-                    </DockPanel>
-                </StackPanel>
-            </ScrollViewer>
-        </Grid>
-    </Border>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                        <TextBlock x:Name="LblValueHeader" Text="VALUE" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                        <TextBlock x:Name="BarValue" Text="-" Foreground="#89B4FA" FontSize="15" FontWeight="Bold" HorizontalAlignment="Right"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Expanded Area (Scrollable via Mouse Wheel, No Ugly Scrollbars) -->
+                <ScrollViewer x:Name="FullStatsPanel"
+                              Grid.Row="1"
+                              Visibility="Collapsed"
+                              VerticalScrollBarVisibility="Hidden"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Margin="0,8,0,0">
+                    <StackPanel>
+                        <Separator x:Name="Sep1" Background="#313244" Margin="0,0,0,8"/>
+
+                        <!-- Agent Selector + Action Buttons -->
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock x:Name="LblSelectAgent" Text="Select Agent" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="RefreshBtn"
+                                        Content="Refresh"
+                                        Style="{StaticResource DarkButtonStyle}"
+                                        Click="RefreshButton_Click"
+                                        Margin="0,0,5,0"/>
+                                <Button x:Name="SettingsToggleBtn"
+                                        Content="⚙ Settings"
+                                        Style="{StaticResource DarkButtonStyle}"
+                                        Click="SettingsToggleBtn_Click"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <ComboBox x:Name="AgentComboBox"
+                                  Height="26"
+                                  FontSize="12"
+                                  Margin="0,0,0,8"
+                                  SelectionChanged="AgentComboBox_SelectionChanged"/>
+
+                        <!-- SETTINGS VIEW (Hidden unless toggled) -->
+                        <Border x:Name="SettingsPanel"
+                                Visibility="Collapsed"
+                                Background="#11111B"
+                                BorderBrush="#313244"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10"
+                                Margin="0,0,0,8">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="Settings" Foreground="#FFFFFF" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <Button Content="✕ Close"
+                                            Style="{StaticResource DarkButtonStyle}"
+                                            Click="SettingsToggleBtn_Click"
+                                            HorizontalAlignment="Right"/>
+                                </DockPanel>
+
+                                <!-- Theme / Skin Selector -->
+                                <TextBlock Text="Theme / Skin" Foreground="#A6ADC8" FontSize="10.5" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="ThemeComboBox"
+                                          Height="24"
+                                          FontSize="11.5"
+                                          Margin="0,0,0,8"
+                                          SelectionChanged="ThemeComboBox_SelectionChanged">
+                                    <ComboBoxItem Content="Original (Catppuccin Dark)"/>
+                                    <ComboBoxItem Content="Cyberpunk 2077"/>
+                                    <ComboBoxItem Content="Emerald Matrix"/>
+                                    <ComboBoxItem Content="Royal Crimson"/>
+                                    <ComboBoxItem Content="Arctic Frost"/>
+                                </ComboBox>
+
+                                <!-- Order Update Animation Selector -->
+                                <TextBlock Text="Order Update Animation (0.5s)" Foreground="#A6ADC8" FontSize="10.5" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="AnimationComboBox"
+                                          Height="24"
+                                          FontSize="11.5"
+                                          Margin="0,0,0,8"
+                                          SelectionChanged="AnimationComboBox_SelectionChanged">
+                                    <ComboBoxItem Content="No Animation"/>
+                                    <ComboBoxItem Content="Cyberpunk Glitch"/>
+                                    <ComboBoxItem Content="Neon Pulse"/>
+                                    <ComboBoxItem Content="Matrix Surge"/>
+                                    <ComboBoxItem Content="Shockwave Flash"/>
+                                </ComboBox>
+
+                                <!-- Top 3 Circular Glow Toggle -->
+                                <CheckBox x:Name="Top3GlowCheckBox"
+                                          Content="Top 3 Rank Circular Border Glow"
+                                          Foreground="#CDD6F4"
+                                          FontSize="11"
+                                          Margin="0,2,0,8"
+                                          Checked="Top3GlowCheckBox_Changed"
+                                          Unchecked="Top3GlowCheckBox_Changed"/>
+
+                                <!-- About Section -->
+                                <Button x:Name="AboutBtn"
+                                        Content="About"
+                                        Style="{StaticResource DarkButtonStyle}"
+                                        Click="AboutBtn_Click"
+                                        HorizontalAlignment="Left"/>
+
+                                <Border x:Name="AboutBox"
+                                        Visibility="Collapsed"
+                                        Background="#181825"
+                                        CornerRadius="4"
+                                        Padding="8"
+                                        Margin="0,6,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="This software was made by Md Nasim Khan"
+                                                   Foreground="#CDD6F4"
+                                                   FontSize="10.5"
+                                                   TextWrapping="Wrap"/>
+                                        <TextBlock Text="Contact details: Nasimkhanshuvo79@gmail.com"
+                                                   Foreground="#89B4FA"
+                                                   FontSize="10.5"
+                                                   Margin="0,3,0,0"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- STATS VIEW -->
+                        <StackPanel x:Name="StatsContentPanel">
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock x:Name="PopupAgentName"
+                                           Text="No Agent Selected"
+                                           Foreground="#89B4FA"
+                                           FontSize="14"
+                                           FontWeight="Bold"/>
+                                <TextBlock x:Name="PopupRank"
+                                           Text="Rank: -"
+                                           Foreground="#A6E3A1"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Right"/>
+                            </DockPanel>
+
+                            <Separator x:Name="Sep2" Background="#313244" Margin="0,0,0,8"/>
+
+                            <UniformGrid Columns="2" Margin="0,0,0,8">
+                                <StackPanel Margin="0,2">
+                                    <TextBlock x:Name="LblStatOrders" Text="Total Orders" Foreground="#A6ADC8" FontSize="11"/>
+                                    <TextBlock x:Name="StatOrders" Text="-" Foreground="#FFFFFF" FontSize="13.5" FontWeight="Bold"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,2">
+                                    <TextBlock x:Name="LblStatValue" Text="Order Value" Foreground="#A6ADC8" FontSize="11"/>
+                                    <TextBlock x:Name="StatValue" Text="-" Foreground="#FFFFFF" FontSize="13.5" FontWeight="Bold"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,4">
+                                    <TextBlock x:Name="LblStatQuery" Text="Queries" Foreground="#A6ADC8" FontSize="11"/>
+                                    <TextBlock x:Name="StatQuery" Text="-" Foreground="#FFFFFF" FontSize="13.5" FontWeight="Bold"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,4">
+                                    <TextBlock x:Name="LblStatConv" Text="Conversion" Foreground="#A6ADC8" FontSize="11"/>
+                                    <TextBlock x:Name="StatConversion" Text="-" Foreground="#F9E2AF" FontSize="13.5" FontWeight="Bold"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,4">
+                                    <TextBlock x:Name="LblStatProj" Text="Projected Orders" Foreground="#A6ADC8" FontSize="11"/>
+                                    <TextBlock x:Name="StatProjected" Text="-" Foreground="#94E2D5" FontSize="13.5" FontWeight="Bold"/>
+                                </StackPanel>
+                            </UniformGrid>
+
+                            <TextBlock x:Name="LblHourly" Text="Hourly Breakdown" Foreground="#A6ADC8" FontSize="11" Margin="0,0,0,4"/>
+                            <Border x:Name="HourlyBoxBorder" Background="#11111B" CornerRadius="4" Padding="8,6" Height="112">
+                                <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl x:Name="HourlyList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,1.5">
+                                                    <TextBlock Text="{Binding Hour}" Foreground="#BAC2DE" FontSize="11"/>
+                                                    <TextBlock Text="{Binding Orders}" Foreground="#CDD6F4" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Footer -->
+                        <DockPanel Margin="0,8,0,0">
+                            <TextBlock x:Name="LastUpdatedText" Text="Status: Starting..." Foreground="#A6ADC8" FontSize="10" VerticalAlignment="Center"/>
+                            <Button Content="Quit App"
+                                    Click="QuitApp_Click"
+                                    HorizontalAlignment="Right"
+                                    Background="#313244"
+                                    Foreground="#F38BA8"
+                                    Style="{StaticResource DarkButtonStyle}"/>
+                        </DockPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
 </Window>
