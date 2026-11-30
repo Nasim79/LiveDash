@@ -10,6 +10,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -20,8 +22,8 @@ namespace LiveDash
         private const string WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxKUgdzIEiguWBc9v5CIfO6O3eHNWwtw2tihATJi4NGa-7GZ92Z3jEmwT3d_FXMbRbt/exec";
         private const string RUN_KEY_PATH = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string APP_RUN_NAME = "LiveDash";
-        private const double COMPACT_HEIGHT = 74;
-        private const double EXPANDED_HEIGHT = 440;
+        private const double COMPACT_HEIGHT = 72;
+        private const double EXPANDED_HEIGHT = 435;
 
         private static readonly HttpClient _http = new HttpClient
         {
@@ -31,11 +33,20 @@ namespace LiveDash
         private readonly DispatcherTimer _refreshTimer = new DispatcherTimer();
         private readonly DispatcherTimer _collapseTimer = new DispatcherTimer();
         private readonly string _configPath;
+        private readonly string _settingsPath;
+
         private string _selectedAgent = "";
+        private string _lastOrdersValue = "";
+        private string _currentRank = "";
         private bool _pinnedOpen = false;
-        private bool _hasMovedPosition = false;
+        private bool _isExpanded = false;
+        private bool _hasInitialPosition = false;
+        private bool _isInitializingUi = true;
         private System.Windows.Point _pressPoint;
         private bool _isDraggingCandidate = false;
+
+        private AppSettings _settings = new AppSettings();
+        private Storyboard? _glowStoryboard;
 
         public MainWindow()
         {
@@ -46,8 +57,15 @@ namespace LiveDash
                 "LiveDash");
             Directory.CreateDirectory(appDir);
             _configPath = Path.Combine(appDir, "selected_agent.txt");
+            _settingsPath = Path.Combine(appDir, "settings.json");
 
             EnsureAutostartEnabled();
+            LoadSettings();
+
+            _isInitializingUi = false;
+            ApplyTheme(_settings.Theme);
+            UpdateTop3Glow();
+
             SetExpanded(false);
 
             _refreshTimer.Interval = TimeSpan.FromSeconds(10);
@@ -57,7 +75,7 @@ namespace LiveDash
             _collapseTimer.Tick += (s, e) =>
             {
                 _collapseTimer.Stop();
-                if (!_pinnedOpen && !IsMouseOver && !AgentComboBox.IsDropDownOpen)
+                if (!_pinnedOpen && !IsMouseOver && !AgentComboBox.IsDropDownOpen && !ThemeComboBox.IsDropDownOpen && !AnimationComboBox.IsDropDownOpen)
                 {
                     SetExpanded(false);
                 }
@@ -87,25 +105,87 @@ namespace LiveDash
             }
             catch
             {
-                // Ignore registry restrictions if blocked by policy
             }
         }
 
-        private void PositionBottomRightIfNotMoved()
+        private void LoadSettings()
         {
-            if (_hasMovedPosition) return;
-            var workArea = SystemParameters.WorkArea;
-            double w = ActualWidth > 0 ? ActualWidth : Width;
-            double h = Height > 0 ? Height : COMPACT_HEIGHT;
-            Left = Math.Max(workArea.Left + 8, workArea.Right - w - 12);
-            Top = Math.Max(workArea.Top + 8, workArea.Bottom - h - 8);
+            try
+            {
+                if (File.Exists(_settingsPath))
+                {
+                    string json = File.ReadAllText(_settingsPath);
+                    var loaded = JsonSerializer.Deserialize<AppSettings>(json);
+                    if (loaded != null) _settings = loaded;
+                }
+            }
+            catch
+            {
+                _settings = new AppSettings();
+            }
+
+            SelectComboByText(ThemeComboBox, _settings.Theme, 0);
+            SelectComboByText(AnimationComboBox, _settings.Animation, 1);
+            Top3GlowCheckBox.IsChecked = _settings.Top3Glow;
+        }
+
+        private void SaveSettings()
+        {
+            try
+            {
+                string json = JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true });
+                File.WriteAllText(_settingsPath, json);
+            }
+            catch
+            {
+            }
+        }
+
+        private static void SelectComboByText(System.Windows.Controls.ComboBox combo, string value, int fallbackIndex)
+        {
+            for (int i = 0; i < combo.Items.Count; i++)
+            {
+                if (combo.Items[i] is ComboBoxItem item &&
+                    string.Equals(item.Content?.ToString(), value, StringComparison.OrdinalIgnoreCase))
+                {
+                    combo.SelectedIndex = i;
+                    return;
+                }
+            }
+            combo.SelectedIndex = fallbackIndex;
         }
 
         private void SetExpanded(bool expand)
         {
-            Height = expand ? EXPANDED_HEIGHT : COMPACT_HEIGHT;
+            var workArea = SystemParameters.WorkArea;
+            double targetHeight = expand ? EXPANDED_HEIGHT : COMPACT_HEIGHT;
+
+            if (!_hasInitialPosition)
+            {
+                double w = ActualWidth > 0 ? ActualWidth : Width;
+                Left = Math.Max(workArea.Left + 8, workArea.Right - w - 12);
+                Top = Math.Max(workArea.Top + 8, workArea.Bottom - targetHeight - 8);
+                Height = targetHeight;
+                _hasInitialPosition = true;
+            }
+            else if (_isExpanded != expand)
+            {
+                // Anchor bottom edge so it ALWAYS expands upward
+                double currentHeight = ActualHeight > 0 ? ActualHeight : Height;
+                double anchorBottom = Top + currentHeight;
+                double newTop = anchorBottom - targetHeight;
+
+                if (newTop < workArea.Top + 4)
+                {
+                    newTop = workArea.Top + 4;
+                }
+
+                Top = newTop;
+                Height = targetHeight;
+            }
+
+            _isExpanded = expand;
             FullStatsPanel.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
-            PositionBottomRightIfNotMoved();
         }
 
         private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -116,7 +196,7 @@ namespace LiveDash
 
         private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
         {
-            if (!_pinnedOpen && !AgentComboBox.IsDropDownOpen)
+            if (!_pinnedOpen && !AgentComboBox.IsDropDownOpen && !ThemeComboBox.IsDropDownOpen && !AnimationComboBox.IsDropDownOpen)
             {
                 _collapseTimer.Stop();
                 _collapseTimer.Start();
@@ -138,14 +218,12 @@ namespace LiveDash
                 if (Math.Abs(current.X - _pressPoint.X) > 4 || Math.Abs(current.Y - _pressPoint.Y) > 4)
                 {
                     _isDraggingCandidate = false;
-                    _hasMovedPosition = true;
                     try
                     {
                         DragMove();
                     }
                     catch
                     {
-                        // Ignore drag race on mouse release
                     }
                 }
             }
@@ -160,6 +238,269 @@ namespace LiveDash
                 _pinnedOpen = !_pinnedOpen;
                 SetExpanded(_pinnedOpen || IsMouseOver);
             }
+        }
+
+        private void SettingsToggleBtn_Click(object sender, RoutedEventArgs e)
+        {
+            bool openingSettings = SettingsPanel.Visibility != Visibility.Visible;
+            SettingsPanel.Visibility = openingSettings ? Visibility.Visible : Visibility.Collapsed;
+            StatsContentPanel.Visibility = openingSettings ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void AboutBtn_Click(object sender, RoutedEventArgs e)
+        {
+            AboutBox.Visibility = AboutBox.Visibility == Visibility.Visible
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
+
+        private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializingUi) return;
+            if (ThemeComboBox.SelectedItem is ComboBoxItem item && item.Content != null)
+            {
+                _settings.Theme = item.Content.ToString()!;
+                SaveSettings();
+                ApplyTheme(_settings.Theme);
+            }
+        }
+
+        private void AnimationComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializingUi) return;
+            if (AnimationComboBox.SelectedItem is ComboBoxItem item && item.Content != null)
+            {
+                _settings.Animation = item.Content.ToString()!;
+                SaveSettings();
+                _ = TriggerUpdateAnimationAsync();
+            }
+        }
+
+        private void Top3GlowCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializingUi) return;
+            _settings.Top3Glow = Top3GlowCheckBox.IsChecked == true;
+            SaveSettings();
+            UpdateTop3Glow();
+        }
+
+        private void ApplyTheme(string themeName)
+        {
+            string bg = "#181825";
+            string subBg = "#11111B";
+            string badgeBg = "#24273A";
+            string border = "#313244";
+            string muted = "#A6ADC8";
+            string accent1 = "#89B4FA";
+            string accent2 = "#A6E3A1";
+            string textMain = "#FFFFFF";
+
+            switch (themeName)
+            {
+                case "Cyberpunk 2077":
+                    bg = "#0D0221";
+                    subBg = "#070112";
+                    badgeBg = "#240046";
+                    border = "#FF007F";
+                    muted = "#00F5D4";
+                    accent1 = "#FCE803";
+                    accent2 = "#FF007F";
+                    textMain = "#00F5D4";
+                    break;
+
+                case "Emerald Matrix":
+                    bg = "#07140C";
+                    subBg = "#030A06";
+                    badgeBg = "#0D2B18";
+                    border = "#00FF66";
+                    muted = "#6EE7B7";
+                    accent1 = "#00FF66";
+                    accent2 = "#A7F3D0";
+                    textMain = "#ECFDF5";
+                    break;
+
+                case "Royal Crimson":
+                    bg = "#1A090D";
+                    subBg = "#0F0407";
+                    badgeBg = "#33111A";
+                    border = "#F43F5E";
+                    muted = "#FDA4AF";
+                    accent1 = "#FB7185";
+                    accent2 = "#FBBF24";
+                    textMain = "#FFF1F2";
+                    break;
+
+                case "Arctic Frost":
+                    bg = "#0F172A";
+                    subBg = "#090E1A";
+                    badgeBg = "#1E293B";
+                    border = "#38BDF8";
+                    muted = "#94A3B8";
+                    accent1 = "#38BDF8";
+                    accent2 = "#7DD3FC";
+                    textMain = "#F8FAFC";
+                    break;
+            }
+
+            var bgBrush = BrushFromHex(bg);
+            var subBrush = BrushFromHex(subBg);
+            var badgeBrush = BrushFromHex(badgeBg);
+            var borderBrush = BrushFromHex(border);
+            var mutedBrush = BrushFromHex(muted);
+            var acc1Brush = BrushFromHex(accent1);
+            var acc2Brush = BrushFromHex(accent2);
+            var mainBrush = BrushFromHex(textMain);
+
+            Background = bgBrush;
+            RootGrid.Background = bgBrush;
+            MainCardBorder.Background = bgBrush;
+            MainCardBorder.BorderBrush = borderBrush;
+            RankBadgeBorder.Background = badgeBrush;
+            HourlyBoxBorder.Background = subBrush;
+            SettingsPanel.Background = subBrush;
+            SettingsPanel.BorderBrush = borderBrush;
+            AboutBox.Background = bgBrush;
+            Sep1.Background = borderBrush;
+            Sep2.Background = borderBrush;
+
+            LblOrdersHeader.Foreground = mutedBrush;
+            LblValueHeader.Foreground = mutedBrush;
+            LblSelectAgent.Foreground = mutedBrush;
+            LblStatOrders.Foreground = mutedBrush;
+            LblStatValue.Foreground = mutedBrush;
+            LblStatQuery.Foreground = mutedBrush;
+            LblStatConv.Foreground = mutedBrush;
+            LblStatProj.Foreground = mutedBrush;
+            LblHourly.Foreground = mutedBrush;
+            LastUpdatedText.Foreground = mutedBrush;
+
+            BarOrders.Foreground = mainBrush;
+            StatOrders.Foreground = mainBrush;
+            StatValue.Foreground = mainBrush;
+            StatQuery.Foreground = mainBrush;
+
+            BarValue.Foreground = acc1Brush;
+            PopupAgentName.Foreground = acc1Brush;
+            BarRank.Foreground = acc2Brush;
+            PopupRank.Foreground = acc2Brush;
+        }
+
+        private void UpdateTop3Glow()
+        {
+            int rankNum = ParseRankNumber(_currentRank);
+            if (!_settings.Top3Glow || rankNum < 1 || rankNum > 3)
+            {
+                GlowRingBorder.Visibility = Visibility.Collapsed;
+                _glowStoryboard?.Stop();
+                return;
+            }
+
+            System.Windows.Media.Color c1;
+            System.Windows.Media.Color c2;
+            if (rankNum == 1)
+            {
+                c1 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFD700");
+                c2 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFF3B0");
+            }
+            else if (rankNum == 2)
+            {
+                c1 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E2E8F0");
+                c2 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#94A3B8");
+            }
+            else
+            {
+                c1 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#CD7F32");
+                c2 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F59E0B");
+            }
+
+            GlowStop1.Color = c1;
+            GlowStop3.Color = c2;
+            GlowRingBorder.Visibility = Visibility.Visible;
+
+            if (_glowStoryboard == null)
+            {
+                var anim = new DoubleAnimation
+                {
+                    From = 0,
+                    To = 360,
+                    Duration = TimeSpan.FromSeconds(3),
+                    RepeatBehavior = RepeatBehavior.Forever
+                };
+                Storyboard.SetTarget(anim, GlowRotateTransform);
+                Storyboard.SetTargetProperty(anim, new PropertyPath(RotateTransform.AngleProperty));
+
+                _glowStoryboard = new Storyboard();
+                _glowStoryboard.Children.Add(anim);
+            }
+
+            _glowStoryboard.Begin(this, true);
+        }
+
+        private static int ParseRankNumber(string rankText)
+        {
+            if (string.IsNullOrWhiteSpace(rankText)) return 0;
+            string digits = new string(rankText.Where(char.IsDigit).ToArray());
+            return int.TryParse(digits, out int r) ? r : 0;
+        }
+
+        private async Task TriggerUpdateAnimationAsync()
+        {
+            string mode = _settings.Animation;
+            if (string.IsNullOrWhiteSpace(mode) || mode == "No Animation") return;
+
+            var originalBg = MainCardBorder.Background;
+            var originalBorder = MainCardBorder.BorderBrush;
+
+            try
+            {
+                if (mode == "Cyberpunk Glitch")
+                {
+                    var neonPink = BrushFromHex("#FF007F");
+                    var neonCyan = BrushFromHex("#00F5D4");
+                    var neonYellow = BrushFromHex("#FCE803");
+
+                    for (int i = 0; i < 6; i++)
+                    {
+                        CardShakeTransform.X = (i % 2 == 0) ? 4 : -4;
+                        MainCardBorder.BorderBrush = (i % 2 == 0) ? neonPink : neonCyan;
+                        MainCardBorder.Background = (i % 3 == 0) ? BrushFromHex("#240046") : originalBg;
+                        BarOrders.Foreground = neonYellow;
+                        await Task.Delay(80);
+                    }
+                }
+                else if (mode == "Neon Pulse")
+                {
+                    MainCardBorder.BorderBrush = BrushFromHex("#00F5D4");
+                    MainCardBorder.Background = BrushFromHex("#132A3A");
+                    await Task.Delay(250);
+                    MainCardBorder.BorderBrush = BrushFromHex("#89B4FA");
+                    await Task.Delay(250);
+                }
+                else if (mode == "Matrix Surge")
+                {
+                    MainCardBorder.BorderBrush = BrushFromHex("#00FF66");
+                    MainCardBorder.Background = BrushFromHex("#062914");
+                    BarOrders.Foreground = BrushFromHex("#00FF66");
+                    await Task.Delay(500);
+                }
+                else if (mode == "Shockwave Flash")
+                {
+                    MainCardBorder.BorderBrush = BrushFromHex("#FFD700");
+                    MainCardBorder.Background = BrushFromHex("#3A2E08");
+                    await Task.Delay(500);
+                }
+            }
+            finally
+            {
+                CardShakeTransform.X = 0;
+                CardShakeTransform.Y = 0;
+                ApplyTheme(_settings.Theme);
+            }
+        }
+
+        private static SolidColorBrush BrushFromHex(string hex)
+        {
+            return (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
         }
 
         private async void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -232,6 +573,7 @@ namespace LiveDash
             if (AgentComboBox.SelectedItem is string agent && !string.IsNullOrWhiteSpace(agent))
             {
                 _selectedAgent = agent;
+                _lastOrdersValue = "";
                 File.WriteAllText(_configPath, _selectedAgent);
                 await RefreshStatsAsync();
             }
@@ -254,13 +596,20 @@ namespace LiveDash
 
                 if (stats != null && stats.Success && stats.Summary != null)
                 {
-                    BarOrders.Text = stats.Summary.TotalOrders;
+                    string newOrders = stats.Summary.TotalOrders;
+                    bool ordersChanged = !string.IsNullOrEmpty(_lastOrdersValue) &&
+                                         !string.Equals(_lastOrdersValue, newOrders, StringComparison.OrdinalIgnoreCase);
+
+                    _lastOrdersValue = newOrders;
+                    _currentRank = stats.Rank;
+
+                    BarOrders.Text = newOrders;
                     BarRank.Text = $"Rank: {stats.Rank}";
                     BarValue.Text = stats.Summary.OrderValue;
 
                     PopupAgentName.Text = stats.Agent;
                     PopupRank.Text = $"Rank: {stats.Rank}";
-                    StatOrders.Text = stats.Summary.TotalOrders;
+                    StatOrders.Text = newOrders;
                     StatValue.Text = stats.Summary.OrderValue;
                     StatQuery.Text = stats.Summary.Query;
                     StatConversion.Text = stats.Summary.Conversion;
@@ -271,6 +620,13 @@ namespace LiveDash
                         .ToList();
 
                     LastUpdatedText.Text = $"Updated: {DateTime.Now:hh:mm:ss tt}";
+
+                    UpdateTop3Glow();
+
+                    if (ordersChanged)
+                    {
+                        await TriggerUpdateAnimationAsync();
+                    }
                 }
                 else
                 {
@@ -296,6 +652,13 @@ namespace LiveDash
             _refreshTimer.Stop();
             System.Windows.Application.Current.Shutdown();
         }
+    }
+
+    public class AppSettings
+    {
+        public string Theme { get; set; } = "Original (Catppuccin Dark)";
+        public string Animation { get; set; } = "Cyberpunk Glitch";
+        public bool Top3Glow { get; set; } = true;
     }
 
     public class AgentListResponse
