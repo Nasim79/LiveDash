@@ -51,10 +51,19 @@
         </Style>
     </Window.Resources>
 
-    <!-- Outer Wrapper for Thin Rotating Top-3 Glow Border -->
+    <!-- Outer Wrapper for Thicker Chasing Top-3 Glow Border -->
     <Grid x:Name="RootGrid" Background="#181825">
+        <!-- High-contrast dark backing frame so border stays visible even on white backgrounds -->
+        <Border x:Name="GlowBackdropBorder"
+                BorderThickness="3.5"
+                BorderBrush="#11111B"
+                Visibility="Collapsed"
+                IsHitTestVisible="False"/>
+
+        <!-- Animated Purple & Blue Chasing Light Border -->
         <Border x:Name="GlowRingBorder"
-                BorderThickness="1.5"
+                Margin="0.5"
+                BorderThickness="2.5"
                 Visibility="Collapsed"
                 IsHitTestVisible="False">
             <Border.BorderBrush>
@@ -62,17 +71,17 @@
                     <GradientBrush.RelativeTransform>
                         <RotateTransform x:Name="GlowRotateTransform" Angle="0" CenterX="0.5" CenterY="0.5"/>
                     </GradientBrush.RelativeTransform>
-                    <GradientStop x:Name="GlowStop1" Color="#FFD700" Offset="0.0"/>
-                    <GradientStop x:Name="GlowStop2" Color="Transparent" Offset="0.35"/>
-                    <GradientStop x:Name="GlowStop3" Color="#FFF3B0" Offset="0.7"/>
-                    <GradientStop x:Name="GlowStop4" Color="Transparent" Offset="1.0"/>
+                    <GradientStop x:Name="GlowStop1" Color="#9333EA" Offset="0.0"/>
+                    <GradientStop x:Name="GlowStop2" Color="#2563EB" Offset="0.45"/>
+                    <GradientStop x:Name="GlowStop3" Color="#C084FC" Offset="0.75"/>
+                    <GradientStop x:Name="GlowStop4" Color="#38BDF8" Offset="1.0"/>
                 </LinearGradientBrush>
             </Border.BorderBrush>
         </Border>
 
         <!-- Main Card Container -->
         <Border x:Name="MainCardBorder"
-                Margin="1.5"
+                Margin="2.5"
                 Background="#181825"
                 BorderBrush="#313244"
                 BorderThickness="1"
@@ -189,7 +198,7 @@
                                 <ComboBox x:Name="AnimationComboBox"
                                           Height="24"
                                           FontSize="11.5"
-                                          Margin="0,0,0,8"
+                                          Margin="0,0,0,10"
                                           SelectionChanged="AnimationComboBox_SelectionChanged">
                                     <ComboBoxItem Content="No Animation"/>
                                     <ComboBoxItem Content="Cyberpunk Glitch"/>
@@ -198,28 +207,13 @@
                                     <ComboBoxItem Content="Shockwave Flash"/>
                                 </ComboBox>
 
-                                <!-- Top 3 Circular Glow Toggle -->
-                                <CheckBox x:Name="Top3GlowCheckBox"
-                                          Content="Top 3 Rank Circular Border Glow"
-                                          Foreground="#CDD6F4"
-                                          FontSize="11"
-                                          Margin="0,2,0,8"
-                                          Checked="Top3GlowCheckBox_Changed"
-                                          Unchecked="Top3GlowCheckBox_Changed"/>
+                                <Separator Background="#313244" Margin="0,0,0,8"/>
 
-                                <!-- About Section -->
-                                <Button x:Name="AboutBtn"
-                                        Content="About"
-                                        Style="{StaticResource DarkButtonStyle}"
-                                        Click="AboutBtn_Click"
-                                        HorizontalAlignment="Left"/>
-
+                                <!-- Always-Visible About Section at Bottom of Settings -->
                                 <Border x:Name="AboutBox"
-                                        Visibility="Collapsed"
                                         Background="#181825"
                                         CornerRadius="4"
-                                        Padding="8"
-                                        Margin="0,6,0,0">
+                                        Padding="8">
                                     <StackPanel>
                                         <TextBlock Text="This software was made by Md Nasim Khan"
                                                    Foreground="#CDD6F4"
