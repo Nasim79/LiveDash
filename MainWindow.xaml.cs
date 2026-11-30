@@ -126,7 +126,6 @@ namespace LiveDash
 
             SelectComboByText(ThemeComboBox, _settings.Theme, 0);
             SelectComboByText(AnimationComboBox, _settings.Animation, 1);
-            Top3GlowCheckBox.IsChecked = _settings.Top3Glow;
         }
 
         private void SaveSettings()
@@ -196,7 +195,7 @@ namespace LiveDash
 
         private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
         {
-            if (!_pinnedOpen && !AgentComboBox.IsDropDownOpen && !ThemeComboBox.IsDropDownOpen && !AnimationComboBox.IsDropDownOpen)
+            if (!_pinnedOpen && !IsMouseOver && !AgentComboBox.IsDropDownOpen && !ThemeComboBox.IsDropDownOpen && !AnimationComboBox.IsDropDownOpen)
             {
                 _collapseTimer.Stop();
                 _collapseTimer.Start();
@@ -247,13 +246,6 @@ namespace LiveDash
             StatsContentPanel.Visibility = openingSettings ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        private void AboutBtn_Click(object sender, RoutedEventArgs e)
-        {
-            AboutBox.Visibility = AboutBox.Visibility == Visibility.Visible
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-        }
-
         private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isInitializingUi) return;
@@ -274,14 +266,6 @@ namespace LiveDash
                 SaveSettings();
                 _ = TriggerUpdateAnimationAsync();
             }
-        }
-
-        private void Top3GlowCheckBox_Changed(object sender, RoutedEventArgs e)
-        {
-            if (_isInitializingUi) return;
-            _settings.Top3Glow = Top3GlowCheckBox.IsChecked == true;
-            SaveSettings();
-            UpdateTop3Glow();
         }
 
         private void ApplyTheme(string themeName)
@@ -388,33 +372,48 @@ namespace LiveDash
         private void UpdateTop3Glow()
         {
             int rankNum = ParseRankNumber(_currentRank);
-            if (!_settings.Top3Glow || rankNum < 1 || rankNum > 3)
+            if (rankNum < 1 || rankNum > 3)
             {
+                GlowBackdropBorder.Visibility = Visibility.Collapsed;
                 GlowRingBorder.Visibility = Visibility.Collapsed;
                 _glowStoryboard?.Stop();
                 return;
             }
 
-            System.Windows.Media.Color c1;
-            System.Windows.Media.Color c2;
+            // Chasing purple & blue neon frame palette (high contrast on both dark & white backgrounds)
+            System.Windows.Media.Color purpleLead;
+            System.Windows.Media.Color blueSweep;
+            System.Windows.Media.Color purpleMid;
+            System.Windows.Media.Color blueTrail;
+
             if (rankNum == 1)
             {
-                c1 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFD700");
-                c2 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFF3B0");
+                purpleLead = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#A855F7");
+                blueSweep = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2563EB");
+                purpleMid = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D8B4FE");
+                blueTrail = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#38BDF8");
             }
             else if (rankNum == 2)
             {
-                c1 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E2E8F0");
-                c2 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#94A3B8");
+                purpleLead = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#7E22CE");
+                blueSweep = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#3B82F6");
+                purpleMid = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#C084FC");
+                blueTrail = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#60A5FA");
             }
             else
             {
-                c1 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#CD7F32");
-                c2 = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F59E0B");
+                purpleLead = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#6B21A8");
+                blueSweep = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1D4ED8");
+                purpleMid = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#A855F7");
+                blueTrail = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#0284C7");
             }
 
-            GlowStop1.Color = c1;
-            GlowStop3.Color = c2;
+            GlowStop1.Color = purpleLead;
+            GlowStop2.Color = blueSweep;
+            GlowStop3.Color = purpleMid;
+            GlowStop4.Color = blueTrail;
+
+            GlowBackdropBorder.Visibility = Visibility.Visible;
             GlowRingBorder.Visibility = Visibility.Visible;
 
             if (_glowStoryboard == null)
@@ -423,7 +422,7 @@ namespace LiveDash
                 {
                     From = 0,
                     To = 360,
-                    Duration = TimeSpan.FromSeconds(3),
+                    Duration = TimeSpan.FromSeconds(2.4),
                     RepeatBehavior = RepeatBehavior.Forever
                 };
                 Storyboard.SetTarget(anim, GlowRotateTransform);
@@ -449,7 +448,6 @@ namespace LiveDash
             if (string.IsNullOrWhiteSpace(mode) || mode == "No Animation") return;
 
             var originalBg = MainCardBorder.Background;
-            var originalBorder = MainCardBorder.BorderBrush;
 
             try
             {
@@ -658,7 +656,6 @@ namespace LiveDash
     {
         public string Theme { get; set; } = "Original (Catppuccin Dark)";
         public string Animation { get; set; } = "Cyberpunk Glitch";
-        public bool Top3Glow { get; set; } = true;
     }
 
     public class AgentListResponse
