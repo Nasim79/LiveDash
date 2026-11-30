@@ -11,7 +11,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -32,6 +31,7 @@ namespace LiveDash
 
         private readonly DispatcherTimer _refreshTimer = new DispatcherTimer();
         private readonly DispatcherTimer _collapseTimer = new DispatcherTimer();
+        private readonly DispatcherTimer _glowTimer = new DispatcherTimer();
         private readonly string _configPath;
         private readonly string _settingsPath;
 
@@ -46,7 +46,6 @@ namespace LiveDash
         private bool _isDraggingCandidate = false;
 
         private AppSettings _settings = new AppSettings();
-        private Storyboard? _glowStoryboard;
 
         public MainWindow()
         {
@@ -67,6 +66,12 @@ namespace LiveDash
             UpdateTop3Glow();
 
             SetExpanded(false);
+
+            _glowTimer.Interval = TimeSpan.FromMilliseconds(30);
+            _glowTimer.Tick += (s, e) =>
+            {
+                GlowRotateTransform.Angle = (GlowRotateTransform.Angle + 4.0) % 360.0;
+            };
 
             _refreshTimer.Interval = TimeSpan.FromSeconds(10);
             _refreshTimer.Tick += async (s, e) => await TickSyncAsync();
@@ -169,7 +174,6 @@ namespace LiveDash
             }
             else if (_isExpanded != expand)
             {
-                // Anchor bottom edge so it ALWAYS expands upward
                 double currentHeight = ActualHeight > 0 ? ActualHeight : Height;
                 double anchorBottom = Top + currentHeight;
                 double newTop = anchorBottom - targetHeight;
@@ -376,11 +380,10 @@ namespace LiveDash
             {
                 GlowBackdropBorder.Visibility = Visibility.Collapsed;
                 GlowRingBorder.Visibility = Visibility.Collapsed;
-                _glowStoryboard?.Stop();
+                _glowTimer.Stop();
                 return;
             }
 
-            // Chasing purple & blue neon frame palette (high contrast on both dark & white backgrounds)
             System.Windows.Media.Color purpleLead;
             System.Windows.Media.Color blueSweep;
             System.Windows.Media.Color purpleMid;
@@ -416,23 +419,10 @@ namespace LiveDash
             GlowBackdropBorder.Visibility = Visibility.Visible;
             GlowRingBorder.Visibility = Visibility.Visible;
 
-            if (_glowStoryboard == null)
+            if (!_glowTimer.IsEnabled)
             {
-                var anim = new DoubleAnimation
-                {
-                    From = 0,
-                    To = 360,
-                    Duration = TimeSpan.FromSeconds(2.4),
-                    RepeatBehavior = RepeatBehavior.Forever
-                };
-                Storyboard.SetTarget(anim, GlowRotateTransform);
-                Storyboard.SetTargetProperty(anim, new PropertyPath(RotateTransform.AngleProperty));
-
-                _glowStoryboard = new Storyboard();
-                _glowStoryboard.Children.Add(anim);
+                _glowTimer.Start();
             }
-
-            _glowStoryboard.Begin(this, true);
         }
 
         private static int ParseRankNumber(string rankText)
@@ -646,6 +636,7 @@ namespace LiveDash
 
         private void QuitApp_Click(object sender, RoutedEventArgs e)
         {
+            _glowTimer.Stop();
             _collapseTimer.Stop();
             _refreshTimer.Stop();
             System.Windows.Application.Current.Shutdown();
